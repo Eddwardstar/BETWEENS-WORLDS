@@ -82,9 +82,9 @@ function publish(){
 function updateCounter(){ $("#charCount").textContent=`${$("#postText").value.length} / 500`; }
 function setActive(view){
   $$(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===view));
-  const names={inicio:"INÍCIO",explorar:"EXPLORAR",mensagens:"MENSAGENS",notificacoes:"NOTIFICAÇÕES",salvos:"SALVOS",diario:"DIÁRIO",comunidades:"COMUNIDADES",perfil:"PERFIL",conta:"MINHA CONTA",ganhos:"GANHAR DINHEIRO",configuracoes:"CONFIGURAÇÕES"};
+  const names={inicio:"INÍCIO",explorar:"EXPLORAR",mensagens:"MENSAGENS",notificacoes:"NOTIFICAÇÕES",musica:"MÚSICA",criadores:"CRIADORES",estatisticas:"ESTATÍSTICAS",salvos:"SALVOS",diario:"DIÁRIO",comunidades:"COMUNIDADES",perfil:"PERFIL",conta:"MINHA CONTA",ganhos:"GANHAR DINHEIRO",configuracoes:"CONFIGURAÇÕES"};
   $("#pageCrumb").textContent=names[view]||"INÍCIO";
-  const titles={inicio:"Feed da comunidade",explorar:"Descubra novas ideias",mensagens:"Suas mensagens",notificacoes:"Notificações",salvos:"Publicações salvas",diario:"Diário dos sonhos",comunidades:"Comunidades",perfil:"Seu perfil",conta:"Minha conta",ganhos:"Ganhar dinheiro",configuracoes:"Configurações"};
+  const titles={inicio:"Feed da comunidade",explorar:"Descubra novas ideias",mensagens:"Suas mensagens",notificacoes:"Notificações",musica:"Música e playlists",criadores:"Painel de criadores",estatisticas:"Estatísticas",salvos:"Publicações salvas",diario:"Diário dos sonhos",comunidades:"Comunidades",perfil:"Seu perfil",conta:"Minha conta",ganhos:"Ganhar dinheiro",configuracoes:"Configurações"};
   $("#sectionTitle").textContent=titles[view]||"Feed da comunidade";
 }
 const socialPeople = [
@@ -295,6 +295,10 @@ async function navigate(view){
     </section>`;
     return;
   }
+  if(view==="notificacoes"){await renderNotifications();return;}
+  if(view==="musica"){await renderMusic();return;}
+  if(view==="criadores"){await renderCreatorPanel();return;}
+  if(view==="estatisticas"){renderStatistics();return;}
   if(view==="perfil"){
     $("#feed").innerHTML=`<div class="empty-state"><div style="font-size:25px">◉</div><b>${escapeHTML(localStorage.getItem("bw_name")||"Visitante")}</b><span>Este é seu espaço. Suas publicações aparecem no feed.</span><br><br><button class="primary-btn" id="editName">Editar nome</button></div>`;
     $("#editName").onclick=editName;return;
@@ -302,6 +306,50 @@ async function navigate(view){
   const [icon,title,desc]=simpleViews[view]||simpleViews.explorar;
   $("#feed").innerHTML=`<div class="empty-state"><div style="font-size:27px">${icon}</div><b>${title}</b><span>${desc}</span></div>`;
 }
+async function renderNotifications(){
+  const feed=$("#feed");
+  try{
+    const {client}=await signedInUser();
+    const {data:rows,error}=await client.from("notifications").select("id,kind,title,body,is_read,created_at").order("created_at",{ascending:false}).limit(50);
+    if(error)throw error;
+    feed.innerHTML=`<div class="feature-stack"><div class="feature-heading"><div><span class="eyebrow muted">CENTRAL DE AVISOS</span><h3>O que aconteceu no seu universo?</h3></div><button class="social-btn" id="readAllNotices">Marcar tudo como lido</button></div>${rows?.length?rows.map(n=>`<article class="feature-card notice-card ${n.is_read?'':'unread'}"><span class="feature-symbol">${n.kind==='message'?'✉':n.kind==='friend_request'?'♧':'✧'}</span><div><b>${escapeHTML(n.title)}</b><p>${escapeHTML(n.body)}</p><small>${new Date(n.created_at).toLocaleString('pt-BR')}</small></div><span class="notice-state">${n.is_read?'LIDA':'NOVA'}</span></article>`).join(''):'<div class="empty-state"><b>Nenhuma notificação ainda</b><span>Solicitações de amizade e novas mensagens aparecerão aqui.</span></div>'}</div>`;
+    $("#readAllNotices").onclick=async()=>{const {error}=await client.from("notifications").update({is_read:true}).eq("is_read",false);if(error){notify(error.message);return;}renderNotifications();};
+  }catch(e){feed.innerHTML=`<div class="empty-state"><b>Entre para ver suas notificações</b><span>${escapeHTML(e.message)}</span></div>`;}
+}
+async function renderMusic(){
+  const feed=$("#feed");
+  feed.innerHTML=`<div class="feature-stack"><div class="feature-heading"><div><span class="eyebrow muted">RÁDIO ENTRE MUNDOS</span><h3>Trilha sonora do seu universo</h3><p>Adicione links HTTPS de áudios que você tenha direito de usar.</p></div></div><section class="feature-card"><form id="playlistForm" class="feature-form"><label>Nome da playlist<input id="playlistName" maxlength="60" placeholder="Ex.: Noites violetas" required></label><button class="primary-btn">Criar playlist</button></form></section><div id="playlistArea"><div class="empty-state"><b>Carregando suas playlists...</b></div></div><p class="feature-footnote">Use apenas músicas próprias, licenciadas ou de bibliotecas que autorizem reprodução. O site não fornece músicas comerciais protegidas.</p></div>`;
+  try{
+    const {client}=await signedInUser();
+    const {data:lists,error}=await client.from("playlists").select("id,name,created_at").order("created_at",{ascending:false});if(error)throw error;
+    const area=$("#playlistArea");
+    async function load(){
+      const {data:all,error}=await client.from("playlists").select("id,name").order("created_at",{ascending:false});if(error)throw error;
+      if(!all?.length){area.innerHTML='<div class="empty-state"><b>Você ainda não criou playlists</b><span>Crie uma acima para começar.</span></div>';return;}
+      area.innerHTML=all.map(l=>`<section class="feature-card playlist-card" data-playlist="${l.id}"><div class="feature-heading"><b>♫ ${escapeHTML(l.name)}</b><button class="social-btn add-track">Adicionar faixa</button></div><div class="track-list" data-tracks></div></section>`).join('');
+      for(const l of all){const card=area.querySelector(`[data-playlist="${l.id}"]`);const {data:tracks}=await client.from("playlist_tracks").select("id,title,artist,audio_url").eq("playlist_id",l.id).order("created_at");const target=card.querySelector('[data-tracks]');target.innerHTML=tracks?.length?tracks.map(t=>`<div class="track-row"><div><b>${escapeHTML(t.title)}</b><small>${escapeHTML(t.artist)}</small></div><audio controls preload="none" src="${escapeHTML(t.audio_url)}"></audio></div>`).join(''):'<p class="feature-footnote">Nenhuma faixa adicionada.</p>';
+        card.querySelector('.add-track').onclick=async()=>{const title=prompt('Nome da faixa:');if(!title)return;const artist=prompt('Artista (opcional):')||'Artista independente';const url=prompt('Link HTTPS direto para o áudio autorizado:');if(!url)return;try{const parsed=new URL(url);if(parsed.protocol!=='https:')throw new Error('Use um endereço HTTPS.');const {error}=await client.from('playlist_tracks').insert({playlist_id:l.id,title:title.trim().slice(0,100),artist:artist.slice(0,100),audio_url:parsed.href});if(error)throw error;notify('Faixa adicionada.');load();}catch(e){notify(e.message||'Link inválido.');}};
+      }
+    }
+    await load();
+    $("#playlistForm").onsubmit=async e=>{e.preventDefault();const name=$("#playlistName").value.trim();if(!name)return;const {error}=await client.from('playlists').insert({name});if(error){notify(error.message);return;}$("#playlistName").value='';notify('Playlist criada!');await load();};
+  }catch(e){$("#playlistArea").innerHTML=`<div class="empty-state"><b>Entre para criar suas playlists</b><span>${escapeHTML(e.message)}</span></div>`;}
+}
+async function renderCreatorPanel(){
+  const feed=$("#feed");
+  try{
+    const {client,user}=await signedInUser();
+    const {data:creator,error}=await client.from('creator_profiles').select('creator_name,bio').eq('user_id',user.id).maybeSingle();if(error)throw error;
+    const name=creator?.creator_name||user.user_metadata?.display_name||'Criador';
+    feed.innerHTML=`<div class="feature-stack"><div class="feature-heading"><div><span class="eyebrow muted">ESTÚDIO DE CRIAÇÃO</span><h3>Seu espaço como criador</h3><p>Organize sua identidade e acompanhe o crescimento do seu conteúdo.</p></div><span class="status-pill">EM PREPARAÇÃO</span></div><section class="feature-card"><form id="creatorForm" class="feature-form"><label>Nome público<input id="creatorName" maxlength="60" value="${escapeHTML(name)}" required></label><label>Apresentação<textarea id="creatorBio" maxlength="240" rows="3">${escapeHTML(creator?.bio||'')}</textarea></label><button class="primary-btn">Salvar perfil de criador</button></form></section><div class="feature-grid"><div class="feature-card"><small>PUBLICAÇÕES LOCAIS</small><b>${posts.length}</b></div><div class="feature-card"><small>CURTIDAS NO NAVEGADOR</small><b>${posts.reduce((n,p)=>n+(Number(p.likes)||0),0)}</b></div><div class="feature-card"><small>STATUS</small><b>Preparando</b></div></div><p class="feature-footnote">O perfil de criador é salvo no Supabase. As métricas atuais são apenas do conteúdo local deste navegador, não representam alcance global.</p></div>`;
+    $("#creatorForm").onsubmit=async e=>{e.preventDefault();const payload={user_id:user.id,creator_name:$("#creatorName").value.trim(),bio:$("#creatorBio").value.trim(),updated_at:new Date().toISOString()};const {error}=await client.from('creator_profiles').upsert(payload,{onConflict:'user_id'});if(error){notify(error.message);return;}notify('Perfil de criador salvo!');};
+  }catch(e){feed.innerHTML=`<div class="empty-state"><b>Entre para acessar o painel</b><span>${escapeHTML(e.message)}</span></div>`;}
+}
+function renderStatistics(){
+  const feed=$("#feed");const mine=posts.filter(p=>p.handle==='@viajante');const likes=mine.reduce((n,p)=>n+(Number(p.likes)||0),0);const saved=mine.filter(p=>p.saved).length;
+  feed.innerHTML=`<div class="feature-stack"><div class="feature-heading"><div><span class="eyebrow muted">OBSERVATÓRIO</span><h3>Estatísticas do seu conteúdo</h3><p>Indicadores locais disponíveis nesta versão.</p></div></div><div class="feature-grid"><div class="feature-card"><small>SUAS PUBLICAÇÕES</small><b>${mine.length}</b></div><div class="feature-card"><small>CURTIDAS REGISTRADAS</small><b>${likes}</b></div><div class="feature-card"><small>PUBLICAÇÕES SALVAS</small><b>${saved}</b></div></div><section class="feature-card"><b>Próximas métricas</b><p>Visualizações únicas, alcance, retenção e desempenho por publicação serão conectados quando o feed passar a registrar eventos no banco de dados.</p></section><p class="feature-footnote">Esses números vêm do armazenamento deste navegador. Eles não são estatísticas globais nem comprovantes de engajamento real.</p></div>`;
+}
+
 function editName(){
   const current=localStorage.getItem("bw_name")||"Visitante";
   const value=prompt("Como você quer aparecer no BETWEEN WORLDS?",current);

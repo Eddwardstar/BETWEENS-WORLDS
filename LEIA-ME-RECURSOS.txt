@@ -1,0 +1,48 @@
+BETWEEN WORLDS — ATUALIZAÇÃO DE RECURSOS
+========================================
+
+ESTA ATUALIZAÇÃO COMPLEMENTA A VERSÃO QUE JÁ TEM AMIZADES E MENSAGENS.
+Ela adiciona notificações, música/playlists, painel de criadores e estatísticas.
+
+ARQUIVOS
+- index.html: navegação atualizada
+- style.css: estilos dos novos painéis
+- script.js: funções dos novos recursos
+- recursos_setup.sql: tabelas, permissões e notificações automáticas
+- favicon.svg: ícone já utilizado
+- Os SQL antigos de contas, amizades e mensagens são mantidos no pacote para referência.
+
+INSTALAÇÃO
+1. Faça uma cópia de segurança do repositório atual.
+2. Substitua index.html, style.css e script.js pelos arquivos desta pasta.
+3. Mantenha favicon.svg.
+4. No Supabase > SQL Editor, execute SOMENTE recursos_setup.sql, pois contas,
+   amizades e mensagens já foram configuradas nas etapas anteriores.
+5. Aguarde o GitHub Pages publicar e abra o site pela URL HTTPS do GitHub Pages.
+6. Entre com uma conta para testar os recursos privados.
+
+O QUE FUNCIONA
+- Notificações no Supabase para novas solicitações de amizade e mensagens.
+- Marcar notificações como lidas.
+- Criar playlists privadas e adicionar faixas por URL HTTPS direta.
+- Reproduzir no navegador os áudios que o usuário tem autorização para utilizar.
+- Salvar nome e apresentação do perfil de criador no Supabase.
+- Exibir estatísticas locais de publicações, curtidas e salvos.
+
+LIMITAÇÕES IMPORTANTES
+- As estatísticas exibidas agora são locais ao navegador. Visualizações globais,
+  alcance e retenção ainda não estão conectados ao feed.
+- creator_events é uma estrutura de banco para a próxima etapa; ainda não recebe
+  eventos automaticamente nesta versão.
+- Não há saldo, saque, pagamentos ou monetização real ativados. Qualquer futura
+  monetização exigirá regras, moderação, análise legal e participação de um
+  responsável quando aplicável.
+- Adicione somente áudios próprios, licenciados ou liberados para reprodução.
+  Não use links para contornar direitos autorais ou restrições de plataformas.
+- O banco não foi executado nem testado diretamente nesta atualização. Execute
+  o SQL no seu projeto Supabase e teste com duas contas de teste autorizadas.
+
+SEGURANÇA
+As playlists, notificações e perfil de criador usam políticas RLS para que cada
+conta acesse somente os próprios registros. Nunca publique a chave service_role.
+A chave publishable já utilizada no script.js é apropriada para o navegador.
