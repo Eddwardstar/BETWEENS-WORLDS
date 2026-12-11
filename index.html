@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#090710">
+  <meta name="description" content="BETWEEN WORLDS — uma comunidade entre realidade e sonhos.">
+  <title>BETWEEN WORLDS — Comunidade</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+  <div class="stars" id="stars" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="BETWEEN WORLDS início">
+        <span class="brand-mark">✳</span><span>BETWEEN<span class="brand-light"> WORLDS</span><small>UM LUGAR ENTRE REALIDADES</small></span>
+      </a>
+      <button class="compose-btn" id="openComposer"><span>＋</span> Nova publicação</button>
+      <nav class="nav">
+        <span class="nav-label">ESPAÇO SOCIAL</span>
+        <button class="nav-item active" data-view="inicio"><span>⌂</span> Início</button>
+        <button class="nav-item" data-view="explorar"><span>⌕</span> Explorar</button>
+        <button class="nav-item" data-view="mensagens"><span>◌</span> Mensagens <i class="nav-dot"></i></button>
+        <button class="nav-item" data-view="notificacoes"><span>♧</span> Notificações</button>
+        <span class="nav-label nav-spaced">SEU UNIVERSO</span>
+        <button class="nav-item" data-view="salvos"><span>◇</span> Salvos</button>
+        <button class="nav-item" data-view="diario"><span>▤</span> Diário dos sonhos</button>
+        <button class="nav-item" data-view="comunidades"><span>◎</span> Comunidades</button>
+        <span class="nav-label nav-spaced">PESSOAL</span>
+        <button class="nav-item" data-view="perfil"><span>◉</span> Meu perfil</button>
+        <button class="nav-item" data-view="conta"><span>♙</span> Minha conta</button>
+        <button class="nav-item" data-view="ganhos"><span>✧</span> Ganhar dinheiro</button>
+        <button class="nav-item" data-view="configuracoes"><span>⚙</span> Configurações</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="online-card"><span class="online-pulse"></span><div><b>O universo está ativo</b><small>Há sempre algo para descobrir.</small></div></div>
+        <button class="user-mini" id="profileShortcut"><span class="avatar avatar-you">L</span><span><b id="sidebarName">Visitante</b><small>@viajante</small></span><span class="more">•••</span></button>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <button class="mobile-brand" id="mobileMenu">☰ <b>BETWEEN WORLDS</b></button>
+        <div class="breadcrumb"><span>UNIVERSO</span><span class="crumb-slash">/</span><b id="pageCrumb">INÍCIO</b></div>
+        <div class="top-actions"><button class="account-entry" id="openAccount">Entrar / Criar conta</button><button class="icon-btn" id="themeHint" title="Atmosfera">☾</button><button class="top-avatar" id="topProfile">L</button></div>
+      </header>
+
+      <div class="content-wrap">
+        <section class="welcome-banner">
+          <div class="welcome-copy">
+            <div class="eyebrow"><span class="tiny-star">✦</span> TRANSMISSÃO ABERTA <span class="live-pill">AO VIVO</span></div>
+            <h1>Existe um mundo<br><em>além do conhecido.</em></h1>
+            <p>Compartilhe suas ideias, encontre pessoas e descubra novas perspectivas. Seu próximo mundo começa aqui.</p>
+            <button class="primary-btn" id="bannerExplore">Explorar comunidade <span>↗</span></button>
+          </div>
+          <div class="banner-art" aria-hidden="true">
+            <div class="orbit orbit-a"></div><div class="orbit orbit-b"></div>
+            <div class="planet planet-main"></div><div class="planet planet-small"></div>
+            <span class="art-star star-a">✦</span><span class="art-star star-b">✧</span><span class="art-star star-c">·</span>
+            <div class="art-caption">SECTOR 07 <small>REALIDADE INSTÁVEL</small></div>
+          </div>
+          <div class="banner-grain"></div>
+        </section>
+
+        <div class="main-grid">
+          <section class="feed-column">
+            <div class="section-heading">
+              <div><span class="eyebrow muted">PONTO DE ENCONTRO</span><h2 id="sectionTitle">Feed da comunidade</h2></div>
+              <select id="feedFilter" aria-label="Filtrar publicações"><option value="recentes">Mais recentes</option><option value="populares">Mais populares</option></select>
+            </div>
+            <div class="composer-card">
+              <div class="avatar avatar-you">L</div>
+              <button class="composer-placeholder" id="composerPlaceholder">O que está passando pela sua mente?</button>
+              <button class="composer-plus" id="composerPlus" aria-label="Criar publicação">＋</button>
+            </div>
+            <div id="feed" class="feed-list" aria-live="polite"></div>
+            <section id="socialHub" class="social-hub" hidden>
+              <div class="social-tabs" role="tablist" aria-label="Área social">
+                <button class="social-tab active" data-social-tab="chats">Conversas</button>
+                <button class="social-tab" data-social-tab="friends">Amigos</button>
+                <button class="social-tab" data-social-tab="requests">Solicitações <span class="tab-count" id="requestCount" hidden>0</span></button>
+                <button class="social-tab" data-social-tab="bots">Bots e IA</button>
+                <button class="social-tab" data-social-tab="discover">Descobrir pessoas</button>
+              </div>
+              <div id="socialPanel"></div>
+            </section>
+          </section>
+
+          <aside class="right-column">
+            <section class="side-card profile-card">
+              <div class="card-topline"><span>SEU ESPAÇO</span><button class="text-action" data-go="perfil">Ver perfil ↗</button></div>
+              <div class="profile-cover"></div>
+              <div class="profile-summary"><div class="avatar avatar-large avatar-you">L</div><div><b id="rightName">Visitante</b><small>@viajante</small></div></div>
+              <p class="profile-bio" id="rightBio">Explorando o que existe entre realidade e imaginação.</p>
+              <div class="profile-stats"><div><b id="postCount">0</b><small>PUBLICAÇÕES</small></div><div><b>01</b><small>DIMENSÃO</small></div><div><b>∞</b><small>POSSIBILIDADES</small></div></div>
+            </section>
+
+            <section class="side-card trends-card">
+              <div class="card-topline"><span>ASSUNTOS EM ÓRBITA</span><span class="sparkle">✧</span></div>
+              <button class="trend" data-tag="dreamcore"><span class="trend-num">01</span><span><b>#dreamcore</b><small>Sonhos e nostalgia</small></span><span class="trend-arrow">↗</span></button>
+              <button class="trend" data-tag="liminal"><span class="trend-num">02</span><span><b>#liminal</b><small>Lugares entre mundos</small></span><span class="trend-arrow">↗</span></button>
+              <button class="trend" data-tag="cosmos"><span class="trend-num">03</span><span><b>#cosmos</b><small>Além das estrelas</small></span><span class="trend-arrow">↗</span></button>
+            </section>
+
+            <section class="side-card quote-card">
+              <span class="quote-mark">“</span>
+              <p>Talvez estar perdido seja apenas outra forma de explorar.</p>
+              <small>— NOTAS DO ENTRE-MUNDO</small>
+              <div class="quote-orbit"></div>
+            </section>
+            <footer class="mini-footer">BETWEEN WORLDS © 2026<br><span>Feito para quem imagina além.</span></footer>
+          </aside>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="composerModal" aria-hidden="true">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-head"><div><span class="eyebrow muted">NOVA TRANSMISSÃO</span><h2 id="modalTitle">Compartilhe uma ideia</h2></div><button class="close-btn" id="closeComposer" aria-label="Fechar">×</button></div>
+      <label for="postText">O que você gostaria de compartilhar?</label>
+      <textarea id="postText" maxlength="500" placeholder="Escreva algo que merece existir no universo..."></textarea>
+      <div class="modal-foot"><span id="charCount">0 / 500</span><button class="primary-btn" id="publishBtn">Publicar <span>↗</span></button></div>
+      <p class="modal-note">Demonstração local: sua publicação ficará salva neste navegador.</p>
+    </section>
+  </div>
+
+
+  <div class="modal-backdrop" id="accountModal" aria-hidden="true">
+    <section class="modal account-modal" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+      <div class="modal-head">
+        <div><span class="eyebrow muted">IDENTIDADE ENTRE MUNDOS</span><h2 id="accountTitle">Sua conta</h2></div>
+        <button class="close-btn" id="closeAccount" aria-label="Fechar">×</button>
+      </div>
+      <div class="auth-switch">
+        <button class="auth-tab active" data-auth-tab="login">Entrar</button>
+        <button class="auth-tab" data-auth-tab="register">Criar conta</button>
+        <button class="auth-tab" data-auth-tab="recover">Recuperar</button>
+      </div>
+      <form id="accountForm" class="auth-form">
+        <div id="authFields"></div>
+        <button class="primary-btn auth-submit" id="authSubmit" type="submit">Entrar <span>↗</span></button>
+      </form>
+      <p class="modal-note" id="authNotice">Protótipo: a autenticação online ainda precisa ser conectada.</p>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script type="module" src="script.js"></script>
+</body>
+</html>

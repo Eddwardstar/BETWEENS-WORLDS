@@ -63,3 +63,19 @@
 .auth-consent{display:flex!important;align-items:flex-start;gap:9px;font-size:10px!important;line-height:1.5;color:#b9adbf}
 .auth-consent input{accent-color:#a77cc8;margin-top:2px}
 .auth-submit:disabled{opacity:.65;cursor:wait}
+
+/* Mensagens privadas */
+.social-divider{height:1px;background:var(--line);margin:8px 0 2px}
+.chat-top{flex-wrap:wrap}
+.chat-top #refreshRealChat{margin-left:auto}
+#realChatMessages{min-height:260px;max-height:52vh}
+#realChatForm input{min-height:40px}
+@media(max-width:540px){#realChatMessages{max-height:55vh}.chat-top #refreshRealChat{margin-left:0}}
+
+/* Mensagens privadas */
+.social-divider{height:1px;background:var(--line);margin:8px 0 2px}
+.chat-top{flex-wrap:wrap}
+.chat-top #refreshRealChat{margin-left:auto}
+#realChatMessages{min-height:260px;max-height:52vh}
+#realChatForm input{min-height:40px}
+@media(max-width:540px){#realChatMessages{max-height:55vh}.chat-top #refreshRealChat{margin-left:0}}

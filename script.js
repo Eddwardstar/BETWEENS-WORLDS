@@ -100,6 +100,8 @@ const botProfiles = [
 ];
 let activeSocialTab="chats";
 let activeChat=null;
+let activeRealChat=null;
+let messageRefreshTimer=null;
 const demoChats = {
   luna:[{text:"Oi! Que bom encontrar você por aqui.",mine:false},{text:"Você viu aquele lugar que postei?",mine:false}],
   noah:[{text:"Vamos explorar o cosmos?",mine:false}],
@@ -108,33 +110,29 @@ const demoChats = {
 };
 function socialAvatar(initial){return `<div class="avatar">${escapeHTML(initial)}</div>`;}
 function renderSocial(tab=activeSocialTab){
+  if(tab!=="chats"&&messageRefreshTimer){clearInterval(messageRefreshTimer);messageRefreshTimer=null;activeRealChat=null;}
   activeSocialTab=tab;
   $$(".social-tab").forEach(b=>b.classList.toggle("active",b.dataset.socialTab===tab));
   const panel=$("#socialPanel");
   if(!panel)return;
   if(tab==="chats"){
+    if(messageRefreshTimer){clearInterval(messageRefreshTimer);messageRefreshTimer=null;}
+    if(activeRealChat){renderRealChat(activeRealChat);return;}
     if(activeChat){
       const person=[...socialPeople,...botProfiles].find(p=>p.id===activeChat);
       const messages=demoChats[activeChat]||[];
       panel.innerHTML=`<div class="chat-window">
-        <div class="chat-top"><button class="social-btn muted" id="backChats">←</button>${socialAvatar(person.initial)}<div><b>${escapeHTML(person.name)}</b><small>${person.type?"Personagem/assistente virtual":"Conversa demonstrativa · "+person.status}</small></div></div>
+        <div class="chat-top"><button class="social-btn muted" id="backChats">←</button>${socialAvatar(person.initial)}<div><b>${escapeHTML(person.name)}</b><small>${person.type?"Personagem/assistente virtual":"Perfil demonstrativo"}</small></div></div>
         <div class="chat-messages" id="chatMessages">${messages.map(m=>`<div class="chat-bubble ${m.mine?"mine":""}">${escapeHTML(m.text)}</div>`).join("")}</div>
         <form class="chat-compose" id="chatForm"><input id="chatInput" maxlength="300" placeholder="Escreva uma mensagem..." autocomplete="off"><button type="submit">Enviar</button></form>
-      </div><p class="safety-note">Demonstração local: esta conversa não é enviada a outra pessoa nem a um serviço de IA.</p>`;
+      </div><p class="safety-note">Conversa demonstrativa com personagem/assistente virtual. Não é uma mensagem enviada a uma pessoa real.</p>`;
       $("#backChats").onclick=()=>{activeChat=null;renderSocial("chats");};
-      $("#chatForm").onsubmit=e=>{
-        e.preventDefault();const input=$("#chatInput");const value=input.value.trim();if(!value)return;
-        demoChats[activeChat]=demoChats[activeChat]||[];demoChats[activeChat].push({text:value,mine:true});
-        renderSocial("chats");const box=$("#chatMessages");box.scrollTop=box.scrollHeight;
-      };
+      $("#chatForm").onsubmit=e=>{e.preventDefault();const input=$("#chatInput");const value=input.value.trim();if(!value)return;demoChats[activeChat]=demoChats[activeChat]||[];demoChats[activeChat].push({text:value,mine:true});renderSocial("chats");const box=$("#chatMessages");box.scrollTop=box.scrollHeight;};
       return;
     }
-    panel.innerHTML=`<p class="social-intro">Suas conversas com pessoas e personagens virtuais aparecem aqui.</p><div class="social-list">${[
-      ...socialPeople.slice(0,2).map(p=>({...p,subtitle:"Conversa de demonstração"})),
-      {...botProfiles[0],subtitle:"Assistente virtual"},
-      {...botProfiles[1],subtitle:"Personagem fictício"}
-    ].map(p=>`<div class="social-person">${socialAvatar(p.initial)}<div class="social-person-info"><b>${escapeHTML(p.name)}</b><small>${escapeHTML(p.subtitle)}</small></div><button class="social-btn" data-chat="${p.id}">Abrir</button></div>`).join("")}</div>`;
-    $$("[data-chat]").forEach(b=>b.onclick=()=>{activeChat=b.dataset.chat;renderSocial("chats");});
+    panel.innerHTML=`<p class="social-intro">Suas conversas privadas com amigos aparecem aqui. Personagens virtuais ficam separados.</p><div class="social-list" id="conversationList"><div class="empty-state">Carregando conversas...</div></div><div class="social-divider"></div><p class="social-intro">Personagens e assistentes virtuais</p><div class="social-list">${botProfiles.slice(0,2).map(p=>`<div class="social-person">${socialAvatar(p.initial)}<div class="social-person-info"><b>${escapeHTML(p.name)} <span class="bot-label">${p.type}</span></b><small>${escapeHTML(p.bio)}</small></div><button class="social-btn" data-chat="${p.id}">Abrir</button></div>`).join("")}</div>`;
+    $$('[data-chat]').forEach(b=>b.onclick=()=>{activeChat=b.dataset.chat;renderSocial("chats");});
+    loadConversations();
   }else if(tab==="requests"){
     panel.innerHTML=`<p class="social-intro">Solicitações recebidas na sua conta. Você escolhe quem pode entrar na sua lista.</p><div class="social-list" id="requestList"><div class="empty-state">Carregando solicitações...</div></div>`;
     loadFriendRequests();
@@ -152,6 +150,53 @@ function renderSocial(tab=activeSocialTab){
     $$("[data-add]").forEach(b=>b.onclick=()=>{b.textContent="Solicitado";b.disabled=true;b.classList.add("muted");notify("Solicitação demonstrativa enviada.");});
   }
 }
+async function loadConversations(){
+  const list=$("#conversationList");if(!list)return;
+  try{
+    const {client,user}=await signedInUser();
+    const {data:friends,error}=await client.from("friend_requests").select("requester_id,addressee_id").eq("status","accepted").or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`);
+    if(error)throw error;
+    const ids=(friends||[]).map(r=>r.requester_id===user.id?r.addressee_id:r.requester_id);
+    if(!ids.length){list.innerHTML='<div class="empty-state"><b>Você ainda não tem conversas</b><span>Adicione pessoas e espere a amizade ser aceita para conversar.</span></div>';return;}
+    const [{data:profiles,error:profileError},{data:messages,error:messageError}]=await Promise.all([
+      client.from("profiles").select("id,display_name").in("id",ids),
+      client.from("messages").select("sender_id,receiver_id,body,created_at").or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`).order("created_at",{ascending:false}).limit(200)
+    ]);
+    if(profileError)throw profileError;if(messageError)throw messageError;
+    const names=Object.fromEntries((profiles||[]).map(p=>[p.id,p.display_name||"Viajante"]));
+    const latest={};for(const m of messages||[]){const other=m.sender_id===user.id?m.receiver_id:m.sender_id;if(ids.includes(other)&&!latest[other])latest[other]=m;}
+    list.innerHTML=ids.map(id=>{const name=names[id]||"Viajante";const last=latest[id];const preview=last?`${last.sender_id===user.id?"Você: ":""}${last.body}`:"Amizade confirmada · comece uma conversa";return `<div class="social-person">${socialAvatar(name.slice(0,1))}<div class="social-person-info"><b>${escapeHTML(name)}</b><small>${escapeHTML(preview)}</small></div><button class="social-btn primary" data-open-real-chat="${id}">Conversar</button></div>`;}).join("");
+    list.querySelectorAll("[data-open-real-chat]").forEach(btn=>btn.onclick=()=>{activeRealChat=btn.dataset.openRealChat;renderSocial("chats");});
+  }catch(e){list.innerHTML=`<div class="empty-state"><b>Não foi possível carregar as conversas</b><span>${escapeHTML(e.message||"Verifique sua conexão e a configuração do Supabase.")}</span></div>`;}
+}
+async function renderRealChat(friendId){
+  const panel=$("#socialPanel");if(!panel)return;
+  try{
+    const {client}=await signedInUser();
+    const {data:profile,error:profileError}=await client.from("profiles").select("display_name").eq("id",friendId).single();
+    if(profileError)throw profileError;
+    const name=profile?.display_name||"Amigo";
+    panel.innerHTML=`<div class="chat-window"><div class="chat-top"><button class="social-btn muted" id="backRealChats">←</button>${socialAvatar(name.slice(0,1))}<div><b>${escapeHTML(name)}</b><small>Conversa privada entre amigos</small></div><button class="social-btn muted" id="refreshRealChat">Atualizar</button></div><div class="chat-messages" id="realChatMessages"><div class="empty-state">Carregando mensagens...</div></div><form class="chat-compose" id="realChatForm"><input id="realChatInput" maxlength="1000" placeholder="Escreva uma mensagem..." autocomplete="off" required><button type="submit">Enviar</button></form></div><p class="safety-note">Somente você e este amigo podem consultar esta conversa. Não compartilhe senhas, endereço ou dados pessoais no chat.</p>`;
+    $("#backRealChats").onclick=()=>{activeRealChat=null;renderSocial("chats");};
+    $("#refreshRealChat").onclick=()=>loadRealMessages(friendId,false);
+    $("#realChatForm").onsubmit=async e=>{e.preventDefault();const input=$("#realChatInput"),body=input.value.trim();if(!body)return;const send=e.submitter;send.disabled=true;try{const {client,user}=await signedInUser();const {error}=await client.from("messages").insert({sender_id:user.id,receiver_id:friendId,body});if(error)throw error;input.value="";await loadRealMessages(friendId,true);}catch(err){notify(err.message||"Não foi possível enviar a mensagem.");}finally{send.disabled=false;input.focus();}};
+    await loadRealMessages(friendId,true);
+    messageRefreshTimer=setInterval(()=>{if(activeRealChat===friendId)loadRealMessages(friendId,false);},5000);
+  }catch(e){panel.innerHTML=`<div class="empty-state"><b>Não foi possível abrir a conversa</b><span>${escapeHTML(e.message||"Verifique se a amizade está aceita.")}</span><button class="social-btn" id="retryConversations">Voltar</button></div>`;$("#retryConversations").onclick=()=>{activeRealChat=null;renderSocial("chats");};}
+}
+async function loadRealMessages(friendId,scrollToEnd=false){
+  const box=$("#realChatMessages");if(!box)return;
+  try{
+    const {client,user}=await signedInUser();
+    const query=`and(sender_id.eq.${user.id},receiver_id.eq.${friendId}),and(sender_id.eq.${friendId},receiver_id.eq.${user.id})`;
+    const {data:rows,error}=await client.from("messages").select("id,sender_id,body,created_at").or(query).order("created_at",{ascending:true}).limit(200);
+    if(error)throw error;
+    const wasNearBottom=box.scrollHeight-box.scrollTop-box.clientHeight<60;
+    box.innerHTML=rows?.length?rows.map(m=>`<div class="chat-bubble ${m.sender_id===user.id?"mine":""}">${escapeHTML(m.body)}</div>`).join(""):'<div class="empty-state"><b>Esta conversa começa agora</b><span>Envie uma mensagem para iniciar.</span></div>';
+    if(scrollToEnd||wasNearBottom)box.scrollTop=box.scrollHeight;
+  }catch(e){box.innerHTML=`<div class="empty-state">${escapeHTML(e.message||"Não foi possível atualizar as mensagens.")}</div>`;}
+}
+
 async function signedInUser(){
   const client=await requireSupabase();
   const {data:{user},error}=await client.auth.getUser();
@@ -202,11 +247,12 @@ async function searchPeople(){
 }
 
 async function navigate(view){
+  if(view!=="mensagens"&&messageRefreshTimer){clearInterval(messageRefreshTimer);messageRefreshTimer=null;activeRealChat=null;}
   currentView=view;currentTag=null;setActive(view);
   const social=view==="mensagens";
   $("#socialHub").hidden=!social;
   $("#feed").hidden=social;
-  if(social){activeChat=null;renderSocial("chats");return;}
+  if(social){activeChat=null;activeRealChat=null;renderSocial("chats");return;}
   const simpleViews={
     explorar:["✧","Explore novas perspectivas","Em breve, este espaço reunirá publicações e pessoas para você descobrir."],
     notificacoes:["♧","Tudo tranquilo por enquanto","Quando houver novidades na comunidade, elas aparecerão aqui."],

@@ -50,3 +50,19 @@ PRIVACIDADE
 - As operações de aceitar/recusar/cancelar/remover são validadas no banco usando a conta autenticada.
 - As conversas ainda são demonstrativas e não são DMs reais. Não anuncie mensagens privadas como prontas nesta versão.
 - Antes de abrir a rede ao público, acrescente bloqueio, denúncia, moderação e controles de privacidade com apoio de um responsável.
+
+
+MENSAGENS PRIVADAS REAIS (NOVA ETAPA)
+1. No Supabase > SQL Editor, confirme que supabase_setup.sql e friendships_setup.sql já foram executados.
+2. Execute agora o arquivo messages_setup.sql. Ele cria a tabela messages, ativa RLS e permite mensagens somente entre amizades aceitas.
+3. Publique/substitua index.html, style.css e script.js no GitHub. O arquivo messages_setup.sql é executado no Supabase; não precisa ficar acessível no site.
+4. Teste com duas contas: envie uma solicitação de amizade, aceite na segunda conta e abra Mensagens > Conversar. Envie uma mensagem e confira na outra conta.
+5. As mensagens são consultadas novamente a cada 5 segundos enquanto a conversa está aberta. Se preferir, use o botão Atualizar.
+
+LIMITES E PRIVACIDADE DAS MENSAGENS
+- Somente usuários com amizade aceita podem enviar e consultar mensagens entre si.
+- O banco aplica Row Level Security (RLS); não confie apenas na interface para proteger conversas.
+- Mensagens têm limite de 1.000 caracteres.
+- Conversas com bots/personagens continuam sendo demonstrações locais, separadas das mensagens reais.
+- Esta primeira versão não inclui anexos, áudio, confirmação de leitura, bloqueio ou denúncia. Antes de abrir ao público, implemente moderação, bloqueio/denúncia e controles adicionais de privacidade com apoio de um responsável.
+- Não compartilhe endereço, escola, telefone, senhas ou outros dados pessoais nas mensagens.
