@@ -136,12 +136,14 @@ function renderSocial(tab=activeSocialTab){
     ].map(p=>`<div class="social-person">${socialAvatar(p.initial)}<div class="social-person-info"><b>${escapeHTML(p.name)}</b><small>${escapeHTML(p.subtitle)}</small></div><button class="social-btn" data-chat="${p.id}">Abrir</button></div>`).join("")}</div>`;
     $$("[data-chat]").forEach(b=>b.onclick=()=>{activeChat=b.dataset.chat;renderSocial("chats");});
   }else if(tab==="requests"){
-    panel.innerHTML=`<p class="social-intro">Novas amizades começam com uma solicitação. Você decide quem pode entrar na sua lista.</p><div class="social-list">${[
-      {name:"Iris",handle:"@iris.moon",initial:"I",bio:"Gosto de arte digital e dreamcore."},
-      {name:"Theo",handle:"@theo.stars",initial:"T",bio:"Fotografia noturna e astronomia."}
-    ].map(p=>`<div class="social-person">${socialAvatar(p.initial)}<div class="social-person-info"><b>${p.name}</b><small>${p.handle} · ${p.bio}</small></div><button class="social-btn primary" data-accept="${p.handle}">Aceitar</button><button class="social-btn muted" data-decline="${p.handle}">Recusar</button></div>`).join("")}</div><p class="safety-note">Solicitações reais serão carregadas da sua conta depois da conexão com o banco de dados.</p>`;
-    $$("[data-accept]").forEach(b=>b.onclick=()=>{b.closest(".social-person").remove();$("#requestCount").textContent=Math.max(0,Number($("#requestCount").textContent)-1);notify("Solicitação aceita apenas nesta demonstração.");});
-    $$("[data-decline]").forEach(b=>b.onclick=()=>{b.closest(".social-person").remove();$("#requestCount").textContent=Math.max(0,Number($("#requestCount").textContent)-1);notify("Solicitação removida da demonstração.");});
+    panel.innerHTML=`<p class="social-intro">Solicitações recebidas na sua conta. Você escolhe quem pode entrar na sua lista.</p><div class="social-list" id="requestList"><div class="empty-state">Carregando solicitações...</div></div>`;
+    loadFriendRequests();
+  }else if(tab==="friends"){
+    panel.innerHTML=`<p class="social-intro">Pessoas que aceitaram sua solicitação — e que você aceitou também.</p><div class="social-list" id="friendsList"><div class="empty-state">Carregando amizades...</div></div>`;
+    loadFriends();
+  }else if(tab==="discover"){
+    panel.innerHTML=`<p class="social-intro">Encontre pessoas pelo nome de exibição. Nenhum e-mail ou localização é mostrado.</p><form id="peopleSearchForm" class="chat-compose"><input id="peopleSearch" maxlength="24" placeholder="Pesquisar pessoas..." autocomplete="off"><button type="submit">Buscar</button></form><div class="social-list" id="peopleResults"><div class="empty-state">Digite um nome para começar.</div></div>`;
+    $("#peopleSearchForm").onsubmit=async e=>{e.preventDefault();await searchPeople();};
   }else if(tab==="bots"){
     panel.innerHTML=`<p class="social-intro">Conheça assistentes virtuais e personagens fictícios. Bots são identificados claramente como IA.</p><div class="social-list">${botProfiles.map(p=>`<div class="social-person">${socialAvatar(p.initial)}<div class="social-person-info"><b>${p.name} <span class="bot-label">${p.type}</span></b><small>${p.bio}</small></div><button class="social-btn" data-chat="${p.id}">Conversar</button></div>`).join("")}</div><p class="safety-note">Os diálogos atuais são exemplos pré-configurados. Para respostas reais de IA, será necessário integrar um serviço apropriado e aplicar limites de segurança.</p>`;
     $$("[data-chat]").forEach(b=>b.onclick=()=>{activeChat=b.dataset.chat;demoChats[activeChat]=demoChats[activeChat]||[];renderSocial("chats");});
@@ -150,6 +152,55 @@ function renderSocial(tab=activeSocialTab){
     $$("[data-add]").forEach(b=>b.onclick=()=>{b.textContent="Solicitado";b.disabled=true;b.classList.add("muted");notify("Solicitação demonstrativa enviada.");});
   }
 }
+async function signedInUser(){
+  const client=await requireSupabase();
+  const {data:{user},error}=await client.auth.getUser();
+  if(error) throw error;
+  if(!user) throw new Error("Entre na sua conta para usar amizades reais.");
+  return {client,user};
+}
+async function loadFriendRequests(){
+  const list=$("#requestList"); if(!list)return;
+  try{
+    const {client,user}=await signedInUser();
+    const {data:rows,error}=await client.from("friend_requests").select("id,requester_id,created_at").eq("addressee_id",user.id).eq("status","pending").order("created_at",{ascending:false});
+    if(error)throw error;
+    const ids=(rows||[]).map(r=>r.requester_id);
+    const profiles=ids.length?(await client.from("profiles").select("id,display_name").in("id",ids)).data||[]:[];
+    const byId=Object.fromEntries(profiles.map(p=>[p.id,p]));
+    const count=$("#requestCount");if(count){count.textContent=String(rows.length);count.hidden=!rows.length;}
+    list.innerHTML=rows.length?rows.map(r=>{const name=byId[r.requester_id]?.display_name||"Viajante";return `<div class="social-person">${socialAvatar(name.slice(0,1))}<div class="social-person-info"><b>${escapeHTML(name)}</b><small>Quer fazer amizade com você</small></div><button class="social-btn primary" data-respond="${r.id}" data-accept="true">Aceitar</button><button class="social-btn muted" data-respond="${r.id}" data-accept="false">Recusar</button></div>`;}).join(""):`<div class="empty-state"><b>Nenhuma solicitação nova</b><span>Quando alguém quiser fazer amizade, aparecerá aqui.</span></div>`;
+    list.querySelectorAll("[data-respond]").forEach(btn=>btn.onclick=async()=>{try{const {client}=await signedInUser();const {error}=await client.rpc("respond_friend_request",{request_id:btn.dataset.respond,accept_request:btn.dataset.accept==="true"});if(error)throw error;notify(btn.dataset.accept==="true"?"Amizade aceita!":"Solicitação recusada.");loadFriendRequests();}catch(e){notify(e.message||"Não foi possível responder.");}});
+  }catch(e){list.innerHTML=`<div class="empty-state"><b>Não foi possível carregar</b><span>${escapeHTML(e.message||"Verifique sua conexão.")}</span></div>`;}
+}
+async function loadFriends(){
+  const list=$("#friendsList");if(!list)return;
+  try{
+    const {client,user}=await signedInUser();
+    const {data:rows,error}=await client.from("friend_requests").select("id,requester_id,addressee_id").eq("status","accepted").or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`);
+    if(error)throw error;
+    const ids=(rows||[]).map(r=>r.requester_id===user.id?r.addressee_id:r.requester_id);
+    const profiles=ids.length?(await client.from("profiles").select("id,display_name").in("id",ids)).data||[]:[];
+    const byId=Object.fromEntries(profiles.map(p=>[p.id,p]));
+    list.innerHTML=rows.length?rows.map(r=>{const id=r.requester_id===user.id?r.addressee_id:r.requester_id;const name=byId[id]?.display_name||"Viajante";return `<div class="social-person">${socialAvatar(name.slice(0,1))}<div class="social-person-info"><b>${escapeHTML(name)}</b><small>Amizade confirmada</small></div><button class="social-btn muted" data-remove-friend="${id}">Remover</button></div>`;}).join(""):`<div class="empty-state"><b>Seu universo ainda está vazio</b><span>Use “Descobrir pessoas” para encontrar amizades.</span></div>`;
+    list.querySelectorAll("[data-remove-friend]").forEach(btn=>btn.onclick=async()=>{if(!confirm("Remover esta amizade?"))return;try{const {client}=await signedInUser();const {error}=await client.rpc("remove_friend",{friend_user:btn.dataset.removeFriend});if(error)throw error;notify("Amizade removida.");loadFriends();}catch(e){notify(e.message||"Não foi possível remover.");}});
+  }catch(e){list.innerHTML=`<div class="empty-state"><b>Não foi possível carregar</b><span>${escapeHTML(e.message||"Verifique sua conexão.")}</span></div>`;}
+}
+async function searchPeople(){
+  const results=$("#peopleResults"), term=$("#peopleSearch").value.trim();if(!term){results.innerHTML='<div class="empty-state">Digite um nome para pesquisar.</div>';return;}
+  results.innerHTML='<div class="empty-state">Procurando no universo...</div>';
+  try{
+    const {client,user}=await signedInUser();
+    const {data:people,error}=await client.from("profiles").select("id,display_name").ilike("display_name",`%${term}%`).neq("id",user.id).limit(20);
+    if(error)throw error;
+    if(!people.length){results.innerHTML='<div class="empty-state">Nenhum perfil encontrado com esse nome.</div>';return;}
+    const {data:relations,error:relError}=await client.from("friend_requests").select("requester_id,addressee_id,status").or(`requester_id.eq.${user.id},addressee_id.eq.${user.id}`);
+    if(relError)throw relError;
+    results.innerHTML=people.map(p=>{const rel=(relations||[]).find(r=>(r.requester_id===user.id&&r.addressee_id===p.id)||(r.requester_id===p.id&&r.addressee_id===user.id));let label="Adicionar",disabled="";if(rel?.status==="accepted"){label="Amigos";disabled="disabled";}else if(rel?.status==="pending"){label=rel.requester_id===user.id?"Solicitado":"Responda às solicitações";disabled="disabled";}return `<div class="social-person">${socialAvatar((p.display_name||"V").slice(0,1))}<div class="social-person-info"><b>${escapeHTML(p.display_name)}</b><small>Perfil da comunidade</small></div><button class="social-btn ${disabled?"muted":"primary"}" data-add-real="${p.id}" ${disabled}>${label}</button></div>`;}).join("");
+    results.querySelectorAll("[data-add-real]").forEach(btn=>btn.onclick=async()=>{btn.disabled=true;try{const {client}=await signedInUser();const {data,error}=await client.rpc("send_friend_request",{target_user:btn.dataset.addReal});if(error)throw error;btn.textContent=data==="already_friends"?"Amigos":data==="already_pending"?"Solicitado":"Solicitação enviada";btn.classList.add("muted");notify(data==="accepted_reverse_request"?"Vocês aceitaram a solicitação um do outro. Agora são amigos!":"Solicitação enviada.");}catch(e){btn.disabled=false;notify(e.message||"Não foi possível enviar.");}});
+  }catch(e){results.innerHTML=`<div class="empty-state"><b>Não foi possível pesquisar</b><span>${escapeHTML(e.message||"Verifique sua conexão.")}</span></div>`;}
+}
+
 async function navigate(view){
   currentView=view;currentTag=null;setActive(view);
   const social=view==="mensagens";
