@@ -1,0 +1,39 @@
+BETWEEN WORLDS — integração inicial com Supabase
+==================================================
+
+O QUE FOI CONECTADO
+- Favicon SVG próprio na aba do navegador.
+- Supabase Auth: criar conta, entrar, sair e solicitar recuperação de senha.
+- Fluxo de redefinição de senha ao abrir o link enviado pelo Supabase.
+- Nome de exibição enviado como metadado de autenticação.
+- Chave publishable e URL-base do projeto configuradas no script.js.
+
+ANTES DE TESTAR
+1. No Supabase, abra SQL Editor.
+2. Abra o arquivo supabase_setup.sql, copie todo o conteúdo e execute no projeto.
+   Ele cria a tabela profiles, ativa RLS e cria um perfil privado para cada conta.
+3. Em Authentication > URL Configuration, configure:
+   - Site URL: endereço publicado do seu site (ou localhost durante testes).
+   - Redirect URLs: inclua o endereço do site e o endereço de teste que você usa.
+4. Em Authentication > Providers, confirme que Email está habilitado.
+5. Configure o envio de e-mails no Supabase. Sem isso, confirmação e recuperação podem não chegar.
+6. Publique os arquivos mantendo index.html, style.css, script.js, favicon.svg e
+   supabase_setup.sql na mesma pasta.
+
+IMPORTANTE
+- A URL do cliente é https://zpxbsebstqlvryilmuab.supabase.co (sem /rest/v1).
+- A chave sb_publishable é pública e pode estar no código do navegador.
+- NUNCA coloque sb_secret, service_role, senha do banco ou credenciais privadas no HTML/JS/GitHub.
+- A tabela profiles fica privada por padrão: cada usuário só acessa o próprio registro.
+- A autenticação é real quando o projeto está configurado; feed, mensagens, amizades,
+  comentários, descoberta global e monetização ainda não são serviços online.
+- A recuperação depende do provedor de e-mail e das URLs de redirecionamento.
+- Se usar confirmação de e-mail, o usuário só poderá entrar depois de confirmar o endereço.
+- O cadastro inclui um campo de autorização do responsável. Isso não substitui análise
+  jurídica, consentimento válido ou políticas de proteção de menores.
+
+SEGURANÇA ANTES DE ABRIR AO PÚBLICO
+BETWEEN WORLDS é uma rede social. Antes de aceitar pessoas reais, configure com um
+responsável: moderação, denúncias, bloqueio, controles de mensagens, proteção de dados,
+termos, política de privacidade e regras específicas para menores. Não exponha localização
+precisa nem permita mensagens irrestritas de desconhecidos.

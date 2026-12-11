@@ -1,0 +1,387 @@
+// O site inicia mesmo se a biblioteca do Supabase estiver indisponível.
+const SUPABASE_URL = "https://zpxbsebstqlvryilmuab.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_2oNHWquNqa5Fe_7FIP74pA_7Sn4ttVw";
+let supabase = null;
+const supabaseReady = import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm")
+  .then(({ createClient }) => {
+    supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+    return supabase;
+  })
+  .catch((error) => {
+    console.error("Supabase não carregou; funções locais continuam disponíveis.", error);
+    return null;
+  });
+
+async function requireSupabase() {
+  const client = await supabaseReady;
+  if (!client) {
+    throw new Error("Não foi possível carregar o serviço de contas. Verifique sua conexão e tente novamente.");
+  }
+  return client;
+}
+
+const $ = (selector) => document.querySelector(selector);
+const $$ = (selector) => [...document.querySelectorAll(selector)];
+
+const seedPosts = [
+  {id:1,name:"Luna Vesper",handle:"@lunavesper",initial:"L",time:"há 12 min",text:"Às vezes, os lugares mais bonitos são aqueles que parecem existir fora do tempo. Encontrei uma fotografia de um corredor vazio e fiquei imaginando quantas histórias passaram por ali. ✧",tags:["dreamcore","liminal"],likes:18,liked:false,saved:false},
+  {id:2,name:"Noah",handle:"@noah.afterlight",initial:"N",time:"há 38 min",text:"Se você pudesse visitar qualquer planeta, real ou inventado, qual seria? Eu escolheria um mundo com oceanos violetas e duas luas.",tags:["cosmos","imaginação"],likes:12,liked:false,saved:false},
+  {id:3,name:"Mira Sol",handle:"@mirasol",initial:"M",time:"há 1 h",text:"Pequeno lembrete: você não precisa ter todas as respostas hoje. Às vezes, só continuar explorando já é bastante. 🌙",tags:["pensamentos","comunidade"],likes:9,liked:false,saved:false}
+];
+let posts = JSON.parse(localStorage.getItem("bw_posts") || "null") || seedPosts;
+let currentView = "inicio";
+let currentTag = null;
+let toastTimer;
+
+function savePosts(){ localStorage.setItem("bw_posts", JSON.stringify(posts)); }
+function notify(message){
+  const toast=$("#toast"); toast.textContent=message; toast.classList.add("show");
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>toast.classList.remove("show"),2600);
+}
+function renderPosts(){
+  const feed=$("#feed");
+  let list=[...posts];
+  if(currentView==="salvos") list=list.filter(p=>p.saved);
+  if(currentTag) list=list.filter(p=>p.tags.some(t=>t.toLowerCase().includes(currentTag)));
+  if($("#feedFilter").value==="populares") list.sort((a,b)=>b.likes-a.likes);
+  if(!list.length){
+    feed.innerHTML=`<div class="empty-state"><div style="font-size:25px">✧</div><b>Nenhuma transmissão por aqui</b><span>Quando houver algo novo, você encontrará neste espaço.</span></div>`;
+    return;
+  }
+  feed.innerHTML=list.map(p=>`
+    <article class="post-card" data-id="${p.id}">
+      <div class="post-head"><div class="avatar">${escapeHTML(p.initial)}</div><div class="post-author"><b>${escapeHTML(p.name)}</b><small>${escapeHTML(p.handle)} · ${escapeHTML(p.time)}</small></div><span class="post-menu">•••</span></div>
+      <p class="post-content">${escapeHTML(p.text)}</p>
+      <div class="post-tags">${p.tags.map(t=>`<span class="post-tag">#${escapeHTML(t)}</span>`).join("")}</div>
+      <div class="post-actions">
+        <button class="post-action like-btn ${p.liked?"liked":""}" data-action="like">${p.liked?"♥":"♡"} ${p.likes}</button>
+        <button class="post-action" data-action="comment">◯ Comentar</button>
+        <button class="post-action save-btn ${p.saved?"liked":""}" data-action="save">${p.saved?"◆":"◇"} Salvar</button>
+        <span class="post-time">TRANSMISSÃO PÚBLICA</span>
+      </div>
+    </article>`).join("");
+  $("#postCount").textContent=posts.filter(p=>p.handle==="@viajante").length;
+}
+function escapeHTML(value){
+  return String(value).replace(/[&<>"']/g, char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+}
+function openComposer(){
+  $("#composerModal").classList.add("open"); $("#composerModal").setAttribute("aria-hidden","false");
+  setTimeout(()=>$("#postText").focus(),80);
+}
+function closeComposer(){
+  $("#composerModal").classList.remove("open"); $("#composerModal").setAttribute("aria-hidden","true");
+}
+function publish(){
+  const text=$("#postText").value.trim();
+  if(!text){notify("Escreva alguma coisa antes de publicar.");return;}
+  const tags=[...text.matchAll(/#([\p{L}\p{N}_]+)/gu)].map(m=>m[1].toLowerCase()).slice(0,4);
+  posts.unshift({id:Date.now(),name:localStorage.getItem("bw_name")||"Visitante",handle:"@viajante",initial:(localStorage.getItem("bw_name")||"V").charAt(0).toUpperCase(),time:"agora",text,tags:tags.length?tags:["pensamentos"],likes:0,liked:false,saved:false});
+  savePosts(); $("#postText").value=""; updateCounter(); closeComposer(); currentView="inicio";currentTag=null;setActive("inicio");renderPosts();notify("Sua publicação foi transmitida.");
+}
+function updateCounter(){ $("#charCount").textContent=`${$("#postText").value.length} / 500`; }
+function setActive(view){
+  $$(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.view===view));
+  const names={inicio:"INÍCIO",explorar:"EXPLORAR",mensagens:"MENSAGENS",notificacoes:"NOTIFICAÇÕES",salvos:"SALVOS",diario:"DIÁRIO",comunidades:"COMUNIDADES",perfil:"PERFIL",conta:"MINHA CONTA",ganhos:"GANHAR DINHEIRO",configuracoes:"CONFIGURAÇÕES"};
+  $("#pageCrumb").textContent=names[view]||"INÍCIO";
+  const titles={inicio:"Feed da comunidade",explorar:"Descubra novas ideias",mensagens:"Suas mensagens",notificacoes:"Notificações",salvos:"Publicações salvas",diario:"Diário dos sonhos",comunidades:"Comunidades",perfil:"Seu perfil",conta:"Minha conta",ganhos:"Ganhar dinheiro",configuracoes:"Configurações"};
+  $("#sectionTitle").textContent=titles[view]||"Feed da comunidade";
+}
+const socialPeople = [
+  {id:"luna",name:"Luna Vesper",handle:"@lunavesper",initial:"L",bio:"Fotografia, sonhos e lugares liminares.",status:"Online"},
+  {id:"noah",name:"Noah",handle:"@noah.afterlight",initial:"N",bio:"Explorando o cosmos, uma ideia por vez.",status:"Visto recentemente"},
+  {id:"mira",name:"Mira Sol",handle:"@mirasol",initial:"M",bio:"Arte, natureza e pequenos universos.",status:"Offline"}
+];
+const botProfiles = [
+  {id:"aura",name:"AURA",type:"ASSISTENTE",initial:"✧",bio:"Ajuda com ideias, organização e perguntas do dia a dia."},
+  {id:"oneiro",name:"ONEIRO",type:"PERSONAGEM",initial:"☾",bio:"Um guia fictício de uma biblioteca que aparece nos sonhos."},
+  {id:"atlas",name:"ATLAS-7",type:"ASSISTENTE",initial:"⌘",bio:"Companheiro virtual para explorar ciência e espaço."},
+  {id:"moth",name:"MOTH",type:"PERSONAGEM",initial:"✦",bio:"Uma criatura imaginária que coleciona histórias de lugares esquecidos."}
+];
+let activeSocialTab="chats";
+let activeChat=null;
+const demoChats = {
+  luna:[{text:"Oi! Que bom encontrar você por aqui.",mine:false},{text:"Você viu aquele lugar que postei?",mine:false}],
+  noah:[{text:"Vamos explorar o cosmos?",mine:false}],
+  aura:[{text:"Olá! Sou AURA, uma assistente virtual demonstrativa. Como posso ajudar?",mine:false}],
+  oneiro:[{text:"A biblioteca está aberta. Qual história vamos imaginar hoje?",mine:false}]
+};
+function socialAvatar(initial){return `<div class="avatar">${escapeHTML(initial)}</div>`;}
+function renderSocial(tab=activeSocialTab){
+  activeSocialTab=tab;
+  $$(".social-tab").forEach(b=>b.classList.toggle("active",b.dataset.socialTab===tab));
+  const panel=$("#socialPanel");
+  if(!panel)return;
+  if(tab==="chats"){
+    if(activeChat){
+      const person=[...socialPeople,...botProfiles].find(p=>p.id===activeChat);
+      const messages=demoChats[activeChat]||[];
+      panel.innerHTML=`<div class="chat-window">
+        <div class="chat-top"><button class="social-btn muted" id="backChats">←</button>${socialAvatar(person.initial)}<div><b>${escapeHTML(person.name)}</b><small>${person.type?"Personagem/assistente virtual":"Conversa demonstrativa · "+person.status}</small></div></div>
+        <div class="chat-messages" id="chatMessages">${messages.map(m=>`<div class="chat-bubble ${m.mine?"mine":""}">${escapeHTML(m.text)}</div>`).join("")}</div>
+        <form class="chat-compose" id="chatForm"><input id="chatInput" maxlength="300" placeholder="Escreva uma mensagem..." autocomplete="off"><button type="submit">Enviar</button></form>
+      </div><p class="safety-note">Demonstração local: esta conversa não é enviada a outra pessoa nem a um serviço de IA.</p>`;
+      $("#backChats").onclick=()=>{activeChat=null;renderSocial("chats");};
+      $("#chatForm").onsubmit=e=>{
+        e.preventDefault();const input=$("#chatInput");const value=input.value.trim();if(!value)return;
+        demoChats[activeChat]=demoChats[activeChat]||[];demoChats[activeChat].push({text:value,mine:true});
+        renderSocial("chats");const box=$("#chatMessages");box.scrollTop=box.scrollHeight;
+      };
+      return;
+    }
+    panel.innerHTML=`<p class="social-intro">Suas conversas com pessoas e personagens virtuais aparecem aqui.</p><div class="social-list">${[
+      ...socialPeople.slice(0,2).map(p=>({...p,subtitle:"Conversa de demonstração"})),
+      {...botProfiles[0],subtitle:"Assistente virtual"},
+      {...botProfiles[1],subtitle:"Personagem fictício"}
+    ].map(p=>`<div class="social-person">${socialAvatar(p.initial)}<div class="social-person-info"><b>${escapeHTML(p.name)}</b><small>${escapeHTML(p.subtitle)}</small></div><button class="social-btn" data-chat="${p.id}">Abrir</button></div>`).join("")}</div>`;
+    $$("[data-chat]").forEach(b=>b.onclick=()=>{activeChat=b.dataset.chat;renderSocial("chats");});
+  }else if(tab==="requests"){
+    panel.innerHTML=`<p class="social-intro">Novas amizades começam com uma solicitação. Você decide quem pode entrar na sua lista.</p><div class="social-list">${[
+      {name:"Iris",handle:"@iris.moon",initial:"I",bio:"Gosto de arte digital e dreamcore."},
+      {name:"Theo",handle:"@theo.stars",initial:"T",bio:"Fotografia noturna e astronomia."}
+    ].map(p=>`<div class="social-person">${socialAvatar(p.initial)}<div class="social-person-info"><b>${p.name}</b><small>${p.handle} · ${p.bio}</small></div><button class="social-btn primary" data-accept="${p.handle}">Aceitar</button><button class="social-btn muted" data-decline="${p.handle}">Recusar</button></div>`).join("")}</div><p class="safety-note">Solicitações reais serão carregadas da sua conta depois da conexão com o banco de dados.</p>`;
+    $$("[data-accept]").forEach(b=>b.onclick=()=>{b.closest(".social-person").remove();$("#requestCount").textContent=Math.max(0,Number($("#requestCount").textContent)-1);notify("Solicitação aceita apenas nesta demonstração.");});
+    $$("[data-decline]").forEach(b=>b.onclick=()=>{b.closest(".social-person").remove();$("#requestCount").textContent=Math.max(0,Number($("#requestCount").textContent)-1);notify("Solicitação removida da demonstração.");});
+  }else if(tab==="bots"){
+    panel.innerHTML=`<p class="social-intro">Conheça assistentes virtuais e personagens fictícios. Bots são identificados claramente como IA.</p><div class="social-list">${botProfiles.map(p=>`<div class="social-person">${socialAvatar(p.initial)}<div class="social-person-info"><b>${p.name} <span class="bot-label">${p.type}</span></b><small>${p.bio}</small></div><button class="social-btn" data-chat="${p.id}">Conversar</button></div>`).join("")}</div><p class="safety-note">Os diálogos atuais são exemplos pré-configurados. Para respostas reais de IA, será necessário integrar um serviço apropriado e aplicar limites de segurança.</p>`;
+    $$("[data-chat]").forEach(b=>b.onclick=()=>{activeChat=b.dataset.chat;demoChats[activeChat]=demoChats[activeChat]||[];renderSocial("chats");});
+  }else{
+    panel.innerHTML=`<p class="social-intro">Descubra pessoas da comunidade globalmente. A localização exata não é exibida.</p><div class="social-list">${socialPeople.map(p=>`<div class="social-person">${socialAvatar(p.initial)}<div class="social-person-info"><b>${p.name}</b><small>${p.handle} · ${p.bio}</small><div class="status-line">● ${p.status}</div></div><button class="social-btn" data-add="${p.id}">Adicionar</button></div>`).join("")}</div><p class="safety-note">Perfis exibidos são fictícios. A busca global real será ativada com contas e banco de dados, sem expor localização precisa.</p>`;
+    $$("[data-add]").forEach(b=>b.onclick=()=>{b.textContent="Solicitado";b.disabled=true;b.classList.add("muted");notify("Solicitação demonstrativa enviada.");});
+  }
+}
+async function navigate(view){
+  currentView=view;currentTag=null;setActive(view);
+  const social=view==="mensagens";
+  $("#socialHub").hidden=!social;
+  $("#feed").hidden=social;
+  if(social){activeChat=null;renderSocial("chats");return;}
+  const simpleViews={
+    explorar:["✧","Explore novas perspectivas","Em breve, este espaço reunirá publicações e pessoas para você descobrir."],
+    notificacoes:["♧","Tudo tranquilo por enquanto","Quando houver novidades na comunidade, elas aparecerão aqui."],
+    diario:["▤","Um espaço só seu","Guarde ideias, lembranças e fragmentos dos seus sonhos. O diário será privado neste navegador."],
+    comunidades:["◎","Encontre seu grupo","Comunidades sobre dreamcore, espaço, arte, fotografia e muito mais chegarão nesta área."],
+    perfil:["◉","Seu perfil","Este é seu espaço. Suas publicações aparecem no feed."],
+    configuracoes:["⚙","Configurações","As opções de conta, privacidade e acessibilidade serão adicionadas nesta seção."]
+  };
+  if(view==="inicio"||view==="salvos"){renderPosts();return;}
+  if(view==="conta"){
+    const client = await requireSupabase();
+    const { data: { user } } = await client.auth.getUser();
+    const account = user ? {
+      name: user.user_metadata?.display_name || user.email?.split("@")[0] || "Membro",
+      email: user.email || ""
+    } : null;
+    $("#feed").innerHTML=`<section class="account-panel">
+      <span class="eyebrow muted">IDENTIDADE ENTRE MUNDOS</span>
+      <h3>${account?`Olá, ${escapeHTML(account.name)}.`:"Sua identidade começa aqui."}</h3>
+      <p>${account?`Conta autenticada: ${escapeHTML(account.email)}.`:"Crie sua conta ou entre para acessar seu perfil em diferentes dispositivos."}</p>
+      <div class="account-stat-grid"><div class="account-stat"><b>${account?"Conectada":"Desconectado"}</b><small>ESTADO DA CONTA</small></div><div class="account-stat"><b>Privacidade</b><small>PERFIL RESTRITO POR PADRÃO</small></div></div>
+      <div class="account-actions"><button class="primary-btn" id="accountManage">${account?"Atualizar senha":"Entrar / Criar conta"} <span>↗</span></button>${account?'<button class="social-btn muted" id="accountLogout">Sair da conta</button>':""}</div>
+      <p class="safety-note">Use um e-mail ao qual você tenha acesso. Nunca compartilhe sua senha ou dados pessoais no perfil. Antes de abrir a comunidade ao público, configure moderação, denúncias, bloqueios e as regras de privacidade com um responsável.</p>
+    </section>`;
+    $("#accountManage").onclick=()=>openAccountModal(account?"newPassword":"login");
+    const logout=$("#accountLogout");
+    if(logout) logout.onclick=async()=>{
+      const client = await requireSupabase();
+      const {error}=await client.auth.signOut();
+      if(error){notify("Não foi possível sair: "+error.message);return;}
+      updateIdentity();navigate("conta");notify("Você saiu da conta.");
+    };
+    return;
+  }
+  if(view==="ganhos"){
+    $("#feed").innerHTML=`<section class="earnings-panel">
+      <div class="earnings-hero"><div><span class="eyebrow">ECONOMIA CRIATIVA · EM PREPARAÇÃO</span><h3>Seu universo pode crescer.</h3><p>Uma área futura para acompanhar oportunidades e recompensas da comunidade.</p></div><div><div class="earnings-value">0 BW</div><small style="font-size:9px;color:#c8b2d8">PONTOS DE DEMONSTRAÇÃO</small></div></div>
+      <div class="earnings-grid"><div class="earnings-tile"><b>0</b><small>CONTRIBUIÇÕES CONTABILIZADAS</small></div><div class="earnings-tile"><b>Em breve</b><small>REGRAS DE PARTICIPAÇÃO</small></div></div>
+      <div class="earnings-disclaimer"><b>Importante:</b> esta tela é apenas uma prévia visual. Não há dinheiro real, saldo sacável, pagamentos ou promessa de ganhos. Qualquer monetização futura precisará de regras claras, proteção contra fraudes e análise das exigências legais; como a plataforma é pensada para adolescentes, não haverá pagamentos ou contratos financeiros nesta etapa.</div>
+    </section>`;
+    return;
+  }
+  if(view==="perfil"){
+    $("#feed").innerHTML=`<div class="empty-state"><div style="font-size:25px">◉</div><b>${escapeHTML(localStorage.getItem("bw_name")||"Visitante")}</b><span>Este é seu espaço. Suas publicações aparecem no feed.</span><br><br><button class="primary-btn" id="editName">Editar nome</button></div>`;
+    $("#editName").onclick=editName;return;
+  }
+  const [icon,title,desc]=simpleViews[view]||simpleViews.explorar;
+  $("#feed").innerHTML=`<div class="empty-state"><div style="font-size:27px">${icon}</div><b>${title}</b><span>${desc}</span></div>`;
+}
+function editName(){
+  const current=localStorage.getItem("bw_name")||"Visitante";
+  const value=prompt("Como você quer aparecer no BETWEEN WORLDS?",current);
+  if(value===null)return;
+  const name=value.trim().slice(0,24);
+  if(!name){notify("O nome não pode ficar vazio.");return;}
+  localStorage.setItem("bw_name",name);updateIdentity();navigate("perfil");notify("Nome atualizado neste navegador.");
+}
+function createStars(){
+  const holder=$("#stars");
+  for(let i=0;i<65;i++){
+    const star=document.createElement("i");star.className="star-dot";
+    star.style.left=Math.random()*100+"%";star.style.top=Math.random()*100+"%";
+    star.style.animationDelay=(Math.random()*4)+"s";star.style.opacity=(.15+Math.random()*.5);
+    holder.appendChild(star);
+  }
+}
+$("#openComposer").onclick=openComposer;$("#composerPlaceholder").onclick=openComposer;$("#composerPlus").onclick=openComposer;$("#closeComposer").onclick=closeComposer;
+$("#composerModal").addEventListener("click",e=>{if(e.target===$("#composerModal"))closeComposer();});
+$("#publishBtn").onclick=publish;$("#postText").addEventListener("input",updateCounter);
+$("#feedFilter").onchange=renderPosts;
+$("#feed").addEventListener("click",e=>{
+  const btn=e.target.closest("[data-action]");if(!btn)return;
+  const post=posts.find(p=>p.id===Number(btn.closest(".post-card").dataset.id));if(!post)return;
+  if(btn.dataset.action==="like"){post.liked=!post.liked;post.likes+=post.liked?1:-1;savePosts();renderPosts();}
+  if(btn.dataset.action==="save"){post.saved=!post.saved;savePosts();renderPosts();notify(post.saved?"Publicação salva.":"Publicação removida dos salvos.");}
+  if(btn.dataset.action==="comment")notify("Comentários serão habilitados na próxima etapa.");
+});
+$$(".nav-item").forEach(btn=>btn.onclick=()=>{navigate(btn.dataset.view);$(".sidebar").classList.remove("open");});
+$("#socialHub").addEventListener("click",e=>{const tab=e.target.closest("[data-social-tab]");if(tab)renderSocial(tab.dataset.socialTab);});
+$$("[data-go]").forEach(btn=>btn.onclick=()=>navigate(btn.dataset.go));
+$$(".trend").forEach(btn=>btn.onclick=()=>{currentTag=btn.dataset.tag;currentView="inicio";setActive("inicio");$("#sectionTitle").textContent="Explorando #"+currentTag;renderPosts();});
+$("#bannerExplore").onclick=()=>navigate("explorar");
+$("#profileShortcut").onclick=()=>navigate("perfil");$("#topProfile").onclick=()=>navigate("perfil");
+$("#mobileMenu").onclick=()=>$(".sidebar").classList.toggle("open");
+$("#themeHint").onclick=()=>notify("A atmosfera noturna faz parte do universo.");
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){closeComposer();closeAccountModal();}if((e.ctrlKey||e.metaKey)&&e.key==="Enter"&&$("#composerModal").classList.contains("open"))publish();});
+
+let activeAuthTab="login";
+let isPasswordRecovery=false;
+
+function openAccountModal(tab="login"){
+  $("#accountModal").classList.add("open");
+  $("#accountModal").setAttribute("aria-hidden","false");
+  renderAuth(tab);
+}
+function closeAccountModal(){
+  $("#accountModal").classList.remove("open");
+  $("#accountModal").setAttribute("aria-hidden","true");
+}
+function renderAuth(tab){
+  activeAuthTab=tab;
+  $$(".auth-tab").forEach(b=>b.classList.toggle("active",b.dataset.authTab===tab));
+  const fields=$("#authFields");
+  const configs={
+    login:{title:"Entrar na sua conta",button:"Entrar",html:`<div class="auth-field"><label for="authEmail">E-mail</label><input id="authEmail" type="email" autocomplete="email" required placeholder="voce@exemplo.com"></div><div class="auth-field"><label for="authPassword">Senha</label><input id="authPassword" type="password" autocomplete="current-password" required placeholder="Sua senha"></div>`},
+    register:{title:"Criar sua conta",button:"Criar conta",html:`<div class="auth-field"><label for="authName">Nome de exibição</label><input id="authName" maxlength="24" required placeholder="Como quer aparecer?"></div><div class="auth-field"><label for="authEmail">E-mail</label><input id="authEmail" type="email" autocomplete="email" required placeholder="voce@exemplo.com"></div><div class="auth-field"><label for="authPassword">Criar senha</label><input id="authPassword" type="password" required minlength="8" autocomplete="new-password" placeholder="Mínimo de 8 caracteres"></div><label class="auth-consent"><input id="authResponsible" type="checkbox" required> Tenho autorização de um responsável para criar esta conta.</label>`},
+    recover:{title:"Recuperar acesso",button:"Enviar link de recuperação",html:`<div class="auth-field"><label for="authEmail">E-mail da conta</label><input id="authEmail" type="email" autocomplete="email" required placeholder="voce@exemplo.com"></div>`},
+    newPassword:{title:"Criar uma nova senha",button:"Salvar nova senha",html:`<div class="auth-field"><label for="authPassword">Nova senha</label><input id="authPassword" type="password" required minlength="8" autocomplete="new-password" placeholder="Mínimo de 8 caracteres"></div>`}
+  };
+  const cfg=configs[tab];
+  $("#accountTitle").textContent=cfg.title;
+  fields.innerHTML=cfg.html;
+  $("#authSubmit").innerHTML=cfg.button+' <span>↗</span>';
+  $("#authNotice").textContent={
+    login:"Entre com seu e-mail e senha cadastrados.",
+    register:"A confirmação do e-mail pode ser exigida pelo Supabase. Não use senha de outra conta.",
+    recover:"Enviaremos um link para o e-mail cadastrado, se o serviço de e-mail do projeto estiver configurado.",
+    newPassword:"Escolha uma senha nova e exclusiva para esta conta."
+  }[tab];
+  $("#authSubmit").disabled=false;
+}
+$$("[data-auth-tab]").forEach(b=>b.addEventListener("click",()=>renderAuth(b.dataset.authTab)));
+$("#openAccount").onclick=()=>openAccountModal("login");
+$("#closeAccount").onclick=closeAccountModal;
+$("#accountModal").addEventListener("click",e=>{if(e.target===$("#accountModal"))closeAccountModal();});
+
+$("#accountForm").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const submit=$("#authSubmit");
+  submit.disabled=true;
+  submit.textContent="Aguarde...";
+  const email=$("#authEmail")?.value.trim()||"";
+  try{
+    const client = await requireSupabase();
+    if(activeAuthTab==="recover"){
+      const {error}=await client.auth.resetPasswordForEmail(email,{
+        redirectTo:window.location.origin+window.location.pathname
+      });
+      if(error) throw error;
+      $("#authNotice").textContent="Se o e-mail estiver cadastrado e o envio estiver configurado, você receberá um link para redefinir a senha. Confira também o spam.";
+      notify("Solicitação de recuperação enviada.");
+      return;
+    }
+    if(activeAuthTab==="newPassword"){
+      const password=$("#authPassword").value;
+      const {error}=await client.auth.updateUser({password});
+      if(error) throw error;
+      isPasswordRecovery=false;
+      notify("Senha atualizada com sucesso.");
+      closeAccountModal();
+      navigate("conta");
+      return;
+    }
+    if(activeAuthTab==="login"){
+      const password=$("#authPassword").value;
+      const {error}=await client.auth.signInWithPassword({email,password});
+      if(error) throw error;
+      closeAccountModal();
+      updateIdentity();
+      navigate("conta");
+      notify("Login realizado.");
+      return;
+    }
+    const name=$("#authName").value.trim();
+    if(!name) throw new Error("Informe um nome de exibição.");
+    if(!$("#authResponsible").checked) throw new Error("Peça autorização de um responsável antes de criar a conta.");
+    const password=$("#authPassword").value;
+    const {data,error}=await client.auth.signUp({
+      email,password,
+      options:{
+        data:{display_name:name},
+        emailRedirectTo:window.location.origin+window.location.pathname
+      }
+    });
+    if(error) throw error;
+    if(data.session){
+      closeAccountModal();
+      updateIdentity();
+      navigate("conta");
+      notify("Conta criada. Bem-vindo ao BETWEEN WORLDS!");
+    }else{
+      $("#authNotice").textContent="Cadastro recebido. Abra o e-mail de confirmação enviado pelo Supabase e depois entre na sua conta.";
+      notify("Confira seu e-mail para confirmar o cadastro.");
+    }
+  }catch(error){
+    $("#authNotice").textContent=error.message||"Ocorreu um erro. Tente novamente.";
+    notify(error.message||"Não foi possível concluir.");
+  }finally{
+    submit.disabled=false;
+    if(activeAuthTab==="recover") submit.innerHTML='Enviar link de recuperação <span>↗</span>';
+    else if(activeAuthTab==="newPassword") submit.innerHTML='Salvar nova senha <span>↗</span>';
+    else if(activeAuthTab==="login") submit.innerHTML='Entrar <span>↗</span>';
+    else submit.innerHTML='Criar conta <span>↗</span>';
+  }
+});
+
+supabaseReady.then((client) => {
+  if (!client) return;
+  client.auth.onAuthStateChange((event) => {
+    if(event==="PASSWORD_RECOVERY"){
+      isPasswordRecovery=true;
+      openAccountModal("newPassword");
+    }
+    if(event==="SIGNED_IN"||event==="SIGNED_OUT"){
+      updateIdentity();
+      if(currentView==="conta") navigate("conta");
+    }
+  });
+});
+
+async function updateIdentity(){
+  const client = await supabaseReady;
+  let user = null;
+  if (client) {
+    const { data: { user: authenticatedUser }, error } = await client.auth.getUser();
+    if (!error) user = authenticatedUser;
+  }
+  const name=user?.user_metadata?.display_name || user?.email?.split("@")[0] || "Visitante";
+  $("#sidebarName").textContent=name;
+  $("#rightName").textContent=name;
+  $("#topProfile").textContent=name.charAt(0).toUpperCase();
+  $$(".avatar-you").forEach(el=>el.textContent=name.charAt(0).toUpperCase());
+  const openAccountButton=$("#openAccount");
+  if(openAccountButton) openAccountButton.textContent=user?"Minha conta":"Entrar / Criar conta";
+}
+
+createStars();updateIdentity();renderPosts();
+
+// If the user arrives through a password-recovery link, Supabase emits PASSWORD_RECOVERY.
